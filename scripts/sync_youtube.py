@@ -8,7 +8,7 @@ No API key and no external Python package are required.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from html import escape
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -22,6 +22,7 @@ ATOM = '{http://www.w3.org/2005/Atom}'
 YT = '{http://www.youtube.com/xml/schemas/2015}'
 MEDIA = '{http://search.yahoo.com/mrss/}'
 CHANNELS = ('khampha', 'quansu')
+WEB_DELAY_HOURS = 6
 CURATED_ARTICLES = {
     '97FRYQcBO0g': 'truoc-iphone-palm-handspring-lich-su-smartphone',
     '3AffzPdZisI': 'nikola-tesla-dong-dien-xoay-chieu-va-huyen-thoai',
@@ -255,6 +256,15 @@ def sync(site: Path, feeds_override: dict|None=None) -> tuple[int,int]:
     db_path = site/'data/videos.json'
     db = json.loads(db_path.read_text(encoding='utf-8'))
     existing = db.get('videos', [])
+    existing_ids = {v.get('id') for v in existing if v.get('public')}
+    state_path = site.parent/'sync_state.json'
+    try:
+        state = json.loads(state_path.read_text(encoding='utf-8')) if state_path.exists() else {'first_seen':{}}
+    except (OSError, ValueError) as exc:
+        raise RuntimeError(f'Cannot read sync state: {exc}')
+    seen = state.setdefault('first_seen', {})
+    current_utc = datetime.now(timezone.utc)
+
     # Keep videos added manually; replace auto entries for channels successfully fetched.
     updates = {}
     missing = 0
@@ -268,7 +278,25 @@ def sync(site: Path, feeds_override: dict|None=None) -> tuple[int,int]:
         try:
             fetched = (feeds_override[key] if feeds_override is not None else fetch_entries(channel_id, key))
             print(f'[{key}] Đã xác nhận {len(fetched)} video từ RSS công khai.')
-            updates[key]=[{**v,'channel':key,'public':True,'source':'youtube_rss'} for v in fetched]
+            eligible = []
+            for v in fetched:
+                vid = v['id']
+                if vid in existing_ids:
+                    eligible.append(v)
+                    continue
+                if vid not in seen:
+                    seen[vid] = current_utc.isoformat()
+                try:
+                    first_seen = datetime.fromisoformat(seen[vid])
+                    if first_seen.tzinfo is None:
+                        raise ValueError('timestamp missing timezone')
+                except (ValueError, TypeError) as exc:
+                    raise RuntimeError(f'Invalid first_seen for video {vid}: {exc}')
+                if current_utc >= first_seen + timedelta(hours=WEB_DELAY_HOURS):
+                    eligible.append(v)
+                else:
+                    print(f'[{key}] Video {vid} đang chờ ít nhất {WEB_DELAY_HOURS} giờ từ khi được phát hiện công khai.')
+            updates[key]=[{**v,'channel':key,'public':True,'source':'youtube_rss'} for v in eligible]
         except Exception as exc:
             print(f'[{key}] LỖI đọc feed: {exc}; không xóa nội dung đã có.')
     new = []
@@ -316,6 +344,7 @@ def sync(site: Path, feeds_override: dict|None=None) -> tuple[int,int]:
         if not page.exists() or page.read_text(encoding='utf-8') != html:
             page.write_text(html, encoding='utf-8')
     update_sitemap(site,unique)
+    state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
     if missing==2:
         print('CHƯA KẾT NỐI YouTube: hãy nhập Channel ID thật của 2 kênh vào public/data/videos.json.')
     return (len(unique),len(updates))
