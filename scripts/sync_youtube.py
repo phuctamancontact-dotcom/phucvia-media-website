@@ -15,6 +15,7 @@ from urllib.request import Request, urlopen
 import argparse
 import json
 import re
+import unicodedata
 import xml.etree.ElementTree as ET
 
 ATOM = '{http://www.w3.org/2005/Atom}'
@@ -25,7 +26,7 @@ SITE_ORIGIN = 'https://phucviamedia.pages.dev'
 UA = 'PHUCVIA-MEDIA-website-sync/1.0'
 
 
-def fetch_entries(channel_id: str) -> list[dict]:
+def fetch_entries(channel_id: str, expected_key: str | None = None) -> list[dict]:
     feed_url = 'https://www.youtube.com/feeds/videos.xml?channel_id=' + channel_id
     req = Request(feed_url, headers={'User-Agent': UA, 'Accept': 'application/atom+xml,application/xml'})
     with urlopen(req, timeout=22) as resp:
@@ -34,6 +35,13 @@ def fetch_entries(channel_id: str) -> list[dict]:
     feed_id = root.findtext(ATOM + 'channelId') or root.findtext(YT + 'channelId')
     if feed_id and feed_id != channel_id:
         raise ValueError(f'Channel ID mismatch: expected {channel_id}, got {feed_id}')
+    author = (root.findtext(ATOM + 'author/' + ATOM + 'name') or '').strip()
+    normalized = ''.join(c for c in unicodedata.normalize('NFKD', author.lower())
+                         if not unicodedata.combining(c))
+    expected_word = {'khampha': 'kham', 'quansu': 'quan'}.get(expected_key)
+    if expected_word and expected_word not in normalized:
+        raise ValueError(f'Channel mismatch for {expected_key}: feed is {author!r}; stop to avoid wrong section.')
+    print(f'[{expected_key or "channel"}] Tên kênh RSS: {author or "(không có tên)"}')
     entries = []
     for node in root.findall(ATOM + 'entry'):
         vid = node.findtext(YT + 'videoId') or ''
@@ -118,7 +126,7 @@ def sync(site: Path, feeds_override: dict|None=None) -> tuple[int,int]:
             missing+=1
             continue
         try:
-            fetched = (feeds_override[key] if feeds_override is not None else fetch_entries(channel_id))
+            fetched = (feeds_override[key] if feeds_override is not None else fetch_entries(channel_id, key))
             print(f'[{key}] Đã xác nhận {len(fetched)} video từ RSS công khai.')
             updates[key]=[{**v,'channel':key,'public':True,'source':'youtube_rss'} for v in fetched]
         except Exception as exc:
