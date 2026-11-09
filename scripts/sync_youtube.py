@@ -56,7 +56,7 @@ def fetch_entries(channel_id: str, expected_key: str | None = None) -> list[dict
         published = (node.findtext(ATOM + 'published') or '').strip()
         desc = (node.findtext('.//' + MEDIA + 'description') or '').strip()
         entries.append({'id':vid, 'title':title, 'published':published,
-                        'description':desc[:7500]})
+                        'description':desc})
     return entries
 
 
@@ -104,61 +104,135 @@ def video_page(video: dict, channel_name: str) -> str:
 </main></body></html>'''
 
 
-def intro_article_page(video: dict, channel_name: str) -> str:
-    """Short article sourced only from the published YouTube description.
+def linked_text(raw: str) -> str:
+    """Escape untrusted YouTube text and make source URLs clickable."""
+    pattern = r'https?://[^\s<>"\x27]+'
+    parts = []
+    previous = 0
+    for match in re.finditer(pattern, raw):
+        parts.append(escape(raw[previous:match.start()]))
+        original = match.group(0)
+        url = original.rstrip('.,;')
+        trailing = original[len(url):]
+        parts.append(
+            '<a href="' + escape(url, quote=True) +
+            '" target="_blank" rel="noopener noreferrer">' +
+            escape(url) + '</a>' + escape(trailing)
+        )
+        previous = match.end()
+    parts.append(escape(raw[previous:]))
+    return ''.join(parts).replace('\n', '<br>')
 
-    This is NOT independent research. Curated editorial articles take precedence.
-    """
+
+def description_to_html(description: str) -> str:
+    """Publish the whole available description with sections and preserved credits."""
+    blocks = re.split(r'\n[ \t]*\n+', description.strip())
+    html = []
+    for block in blocks:
+        lines = [line.strip() for line in block.splitlines() if line.strip()]
+        if not lines:
+            continue
+        if len(lines) == 1 and len(lines[0]) <= 110 and lines[0].isupper() and not lines[0].startswith('#'):
+            html.append('<h2>' + linked_text(lines[0]) + '</h2>')
+            continue
+        if all(line.startswith(('🔹', '•', '- ')) for line in lines):
+            html.append('<ul>' + ''.join(
+                '<li>' + linked_text(re.sub(r'^(?:🔹|•|-)\s*', '', line)) + '</li>'
+                for line in lines) + '</ul>')
+            continue
+        html.append('<p>' + linked_text(block.strip()) + '</p>')
+    return '\n'.join(html)
+
+
+def intro_article_page(video: dict, channel_name: str) -> str:
+    """Full metadata-based video post; never claim it is independently researched."""
     vid = video['id']
     title = video['title']
     desc = (video.get('description') or '').strip()
-    blocks = [p.strip() for p in re.split(r'\n\s*\n', desc) if p.strip()]
-    intro_blocks = blocks[:2]
-    if not intro_blocks:
-        intro_blocks = [f'Giới thiệu bộ phim tài liệu {title} của {channel_name}.']
-    intro_html = ''.join('<p>' + escape(p.replace('\n', ' ')) + '</p>' for p in intro_blocks)
-    points = []
-    for line in desc.splitlines():
-        line = line.strip()
-        if line.startswith(('🔹', '•', '- ')):
-            point = re.sub(r'^(?:🔹|•|-)\s*', '', line).strip()
-            if point and len(point) > 10 and point not in points:
-                points.append(point)
-        if len(points) >= 8:
-            break
-    points_html = '<ul>' + ''.join('<li>' + escape(p) + '</li>' for p in points) + '</ul>' if points else ''
-    summary = re.sub(r'\s+', ' ', intro_blocks[0])[:155]
+    summary = re.sub(r'\s+', ' ', desc).strip()[:160].rstrip()
+    if not summary:
+        summary = f'Xem phim tài liệu {title} của {channel_name} trên PHUCVIA MEDIA.'
+    content = description_to_html(desc) if desc else '<p>Video hiện chưa có mô tả công khai.</p>'
     canonical = f'{SITE_ORIGIN}/bai-viet/video-{vid}/'
     thumb = f'https://i.ytimg.com/vi/{vid}/hqdefault.jpg'
     watch = f'https://www.youtube.com/watch?v={vid}'
     embed = f'https://www.youtube-nocookie.com/embed/{vid}'
-    published = escape(video.get('published') or '', quote=True)
+    published = video.get('published') or ''
+    display_date = published[:10] if published else 'Chưa có ngày công khai trong nguồn cấp'
+    published_meta = (f'<meta property="article:published_time" content="{escape(published, quote=True)}">'
+                      if published else '')
+    article_schema = {
+        '@context': 'https://schema.org',
+        '@graph': [
+            {'@type':'Article',
+             'headline': title,
+             'description': summary,
+             'image': thumb,
+             'mainEntityOfPage': canonical,
+             'author': {'@type':'Organization','name':'PHUCVIA MEDIA'},
+             'publisher': {'@type':'Organization','name':'PHUCVIA MEDIA',
+                           'url':SITE_ORIGIN},
+             **({'datePublished':published} if published else {})},
+            {'@type':'VideoObject',
+             'name':title, 'description':summary,
+             'thumbnailUrl':thumb, 'embedUrl':embed,
+             'url':watch,
+             **({'uploadDate':published} if published else {})}
+        ]
+    }
+    structured = json.dumps(article_schema,ensure_ascii=False).replace('<','\\u003c')
     return f'''<!doctype html><html lang="vi"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{escape(title)} – Giới thiệu phim tài liệu | PHUCVIA MEDIA</title>
+<meta name="robots" content="index,follow">
+<title>{escape(title)} | PHUCVIA MEDIA</title>
 <meta name="description" content="{escape(summary,quote=True)}">
-<meta property="og:type" content="article"><meta property="og:title" content="{escape(title,quote=True)}">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="PHUCVIA MEDIA">
+<meta property="og:title" content="{escape(title,quote=True)}">
 <meta property="og:description" content="{escape(summary,quote=True)}">
-<meta property="og:image" content="{thumb}"><meta property="og:url" content="{canonical}">
+<meta property="og:image" content="{thumb}">
+<meta property="og:url" content="{canonical}">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="{canonical}">
-<link rel="icon" href="../../assets/logo-pv.png"><link rel="stylesheet" href="../../assets/style.css">
-<meta property="article:published_time" content="{published}">
-</head><body><header class="navshell"><div class="container nav">
-<a class="brand" href="../../"><img src="../../assets/logo-pv.png" alt="PV"><span>PHUCVIA <b>MEDIA</b></span></a>
-<nav class="navlinks"><a href="../../#video">Video</a><a href="../../#bai-viet">Bài viết</a></nav>
-</div></header>
+<link rel="icon" href="../../assets/logo-pv.png">
+<link rel="stylesheet" href="../../assets/style.css">
+{published_meta}
+<script type="application/ld+json">{structured}</script>
+</head><body>
+<header class="navshell"><div class="container nav">
+<a class="brand" href="../../"><img src="../../assets/logo-pv.png" alt="PV">
+<span>PHUCVIA <b>MEDIA</b></span></a>
+<nav class="navlinks">
+<a href="../../#kenh">Hai kênh</a><a href="../../#video">Video</a>
+<a href="../../#bai-viet">Bài viết</a></nav></div></header>
 <main class="articleWrap"><article>
-<div class="articlehero"><div class="kicker">{escape(channel_name)} · Giới thiệu video</div>
-<h1>{escape(title)}</h1><p class="articlelead">{escape(summary)}</p></div>
-<img class="articlecover" src="{thumb}" alt="Hình thu nhỏ video {escape(title,quote=True)}" loading="lazy">
-<div class="prose"><h2>Giới thiệu bộ phim</h2>{intro_html}
-{('<h2>Nội dung được đề cập trong video</h2>' + points_html) if points_html else ''}
+<div class="articlehero">
+<div class="kicker">{escape(channel_name)} · Bài đăng video tự động</div>
+<h1>{escape(title)}</h1>
+<p class="articlelead">{escape(summary)}</p>
+<p class="smallprint">Ngày công khai trên YouTube: {escape(display_date)} ·
+Dữ liệu được đồng bộ từ kênh YouTube chính thức</p>
+</div>
+<img class="articlecover" src="{thumb}" alt="Thumbnail {escape(title, quote=True)}" loading="lazy">
+<div class="prose">
 <h2>Xem phim tài liệu</h2>
-<iframe title="{escape(title,quote=True)}" loading="lazy" style="width:100%;aspect-ratio:16/9;border:0;border-radius:12px" src="{embed}" allowfullscreen></iframe>
-<p><a href="{watch}" target="_blank" rel="noopener noreferrer">Mở video gốc trên YouTube ↗</a></p></div>
-<div class="endbar"><strong>Lưu ý về biên tập</strong>
-<p>Bài giới thiệu này được tạo tự động từ tiêu đề và mô tả công khai của video trên YouTube. Đây không phải bài nghiên cứu độc lập hay bản đối chiếu tài liệu gốc.</p>
-<div class="actions"><a class="btn secondary" href="../../#bai-viet">← Các bài viết khác</a></div>
+<iframe title="{escape(title, quote=True)}" loading="lazy"
+style="width:100%;aspect-ratio:16/9;border:0;border-radius:12px"
+src="{embed}" referrerpolicy="strict-origin-when-cross-origin"
+allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+allowfullscreen></iframe>
+<p><a href="{watch}" target="_blank" rel="noopener noreferrer">▶ Xem video trên YouTube</a>
+ · <a href="../../video/{vid}/">Trang thông tin video</a></p>
+<h2>Mô tả và thông tin do kênh công bố</h2>
+{content}
+</div>
+<div class="endbar">
+<strong>Nguồn và phương pháp cập nhật</strong>
+<p>Toàn bộ nội dung mục mô tả phía trên lấy từ mô tả công khai trên kênh YouTube {escape(channel_name)}:
+<a href="{watch}" target="_blank" rel="noopener noreferrer">xem nguồn gốc</a>.
+Nếu kênh cung cấp danh mục tư liệu, nguồn hình ảnh hoặc giấy phép trong mô tả,
+chúng được giữ lại ở trên. Đây là bài đăng video tự động; dữ kiện chưa được đối chiếu độc lập.</p>
+<div class="actions"><a class="btn secondary" href="../../#bai-viet">← Thư viện bài viết</a></div>
 </div></article></main></body></html>'''
 
 
