@@ -33,7 +33,8 @@ def fetch_entries(channel_id: str, expected_key: str | None = None) -> list[dict
         contents = resp.read(1_000_000)
     root = ET.fromstring(contents)
     feed_id = root.findtext(ATOM + 'channelId') or root.findtext(YT + 'channelId')
-    if feed_id and feed_id != channel_id:
+    # YouTube Atom sometimes reports channelId without the UC prefix.
+    if feed_id and feed_id not in (channel_id, channel_id[2:]):
         raise ValueError(f'Channel ID mismatch: expected {channel_id}, got {feed_id}')
     author = (root.findtext(ATOM + 'author/' + ATOM + 'name') or '').strip()
     normalized = ''.join(c for c in unicodedata.normalize('NFKD', author.lower())
