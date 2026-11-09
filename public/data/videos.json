@@ -1,0 +1,15 @@
+{
+  "channels": {
+    "khampha": {
+      "name": "PHUCVIA MEDIA – KHÁM PHÁ",
+      "handle": "@PHUCVIAMedia",
+      "channelId": ""
+    },
+    "quansu": {
+      "name": "PHUCVIA MEDIA – QUÂN SỰ",
+      "handle": "@PhucviaMediaQuanSu",
+      "channelId": ""
+    }
+  },
+  "videos": []
+}
