@@ -22,6 +22,10 @@ ATOM = '{http://www.w3.org/2005/Atom}'
 YT = '{http://www.youtube.com/xml/schemas/2015}'
 MEDIA = '{http://search.yahoo.com/mrss/}'
 CHANNELS = ('khampha', 'quansu')
+CURATED_ARTICLES = {
+    '97FRYQcBO0g': 'truoc-iphone-palm-handspring-lich-su-smartphone',
+    '3AffzPdZisI': 'nikola-tesla-dong-dien-xoay-chieu-va-huyen-thoai',
+}
 SITE_ORIGIN = 'https://phucviamedia.pages.dev'
 UA = 'PHUCVIA-MEDIA-website-sync/1.0'
 
@@ -69,6 +73,8 @@ def video_page(video: dict, channel_name: str) -> str:
     if not paras:
         paras = [escape(summary)]
     paras_html = '\n'.join('<p>' + p.replace('\n','<br>') + '</p>' for p in paras)
+    article_slug = CURATED_ARTICLES.get(vid, 'video-' + vid)
+    article_label = 'Đọc bài phân tích' if vid in CURATED_ARTICLES else 'Đọc bài giới thiệu video'
     canonical = f'{SITE_ORIGIN}/video/{vid}/'
     embed = f'https://www.youtube-nocookie.com/embed/{vid}'
     youtube = f'https://www.youtube.com/watch?v={vid}'
@@ -90,11 +96,70 @@ def video_page(video: dict, channel_name: str) -> str:
 </head><body>
 <main class="phucvia-video"><p><a class="return" href="../../">← PHUCVIA MEDIA – Trang chủ</a></p>
 <p class="kicker">{escape(channel_name)}</p><h1>{escape(title)}</h1>
+<p><a class="return" href="../../bai-viet/{article_slug}/">📖 {article_label} →</a></p>
 <iframe loading="lazy" title="{escape(title,quote=True)}" src="{embed}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
 <p><a class="return" href="{youtube}" target="_blank" rel="noopener noreferrer">▶ Xem trên YouTube</a></p>
 <section class="description"><h2>Giới thiệu video</h2>{paras_html}</section>
 <p class="smallprint">Thông tin giới thiệu được lấy từ mô tả video YouTube công khai của kênh. Đây là trang video tự đồng bộ, không phải bài nghiên cứu lịch sử đã được biên tập độc lập.</p>
 </main></body></html>'''
+
+
+def intro_article_page(video: dict, channel_name: str) -> str:
+    """Short article sourced only from the published YouTube description.
+
+    This is NOT independent research. Curated editorial articles take precedence.
+    """
+    vid = video['id']
+    title = video['title']
+    desc = (video.get('description') or '').strip()
+    blocks = [p.strip() for p in re.split(r'\n\s*\n', desc) if p.strip()]
+    intro_blocks = blocks[:2]
+    if not intro_blocks:
+        intro_blocks = [f'Giới thiệu bộ phim tài liệu {title} của {channel_name}.']
+    intro_html = ''.join('<p>' + escape(p.replace('\n', ' ')) + '</p>' for p in intro_blocks)
+    points = []
+    for line in desc.splitlines():
+        line = line.strip()
+        if line.startswith(('🔹', '•', '- ')):
+            point = re.sub(r'^(?:🔹|•|-)\s*', '', line).strip()
+            if point and len(point) > 10 and point not in points:
+                points.append(point)
+        if len(points) >= 8:
+            break
+    points_html = '<ul>' + ''.join('<li>' + escape(p) + '</li>' for p in points) + '</ul>' if points else ''
+    summary = re.sub(r'\s+', ' ', intro_blocks[0])[:155]
+    canonical = f'{SITE_ORIGIN}/bai-viet/video-{vid}/'
+    thumb = f'https://i.ytimg.com/vi/{vid}/hqdefault.jpg'
+    watch = f'https://www.youtube.com/watch?v={vid}'
+    embed = f'https://www.youtube-nocookie.com/embed/{vid}'
+    published = escape(video.get('published') or '', quote=True)
+    return f'''<!doctype html><html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{escape(title)} – Giới thiệu phim tài liệu | PHUCVIA MEDIA</title>
+<meta name="description" content="{escape(summary,quote=True)}">
+<meta property="og:type" content="article"><meta property="og:title" content="{escape(title,quote=True)}">
+<meta property="og:description" content="{escape(summary,quote=True)}">
+<meta property="og:image" content="{thumb}"><meta property="og:url" content="{canonical}">
+<link rel="canonical" href="{canonical}">
+<link rel="icon" href="../../assets/logo-pv.png"><link rel="stylesheet" href="../../assets/style.css">
+<meta property="article:published_time" content="{published}">
+</head><body><header class="navshell"><div class="container nav">
+<a class="brand" href="../../"><img src="../../assets/logo-pv.png" alt="PV"><span>PHUCVIA <b>MEDIA</b></span></a>
+<nav class="navlinks"><a href="../../#video">Video</a><a href="../../#bai-viet">Bài viết</a></nav>
+</div></header>
+<main class="articleWrap"><article>
+<div class="articlehero"><div class="kicker">{escape(channel_name)} · Giới thiệu video</div>
+<h1>{escape(title)}</h1><p class="articlelead">{escape(summary)}</p></div>
+<img class="articlecover" src="{thumb}" alt="Hình thu nhỏ video {escape(title,quote=True)}" loading="lazy">
+<div class="prose"><h2>Giới thiệu bộ phim</h2>{intro_html}
+{('<h2>Nội dung được đề cập trong video</h2>' + points_html) if points_html else ''}
+<h2>Xem phim tài liệu</h2>
+<iframe title="{escape(title,quote=True)}" loading="lazy" style="width:100%;aspect-ratio:16/9;border:0;border-radius:12px" src="{embed}" allowfullscreen></iframe>
+<p><a href="{watch}" target="_blank" rel="noopener noreferrer">Mở video gốc trên YouTube ↗</a></p></div>
+<div class="endbar"><strong>Lưu ý về biên tập</strong>
+<p>Bài giới thiệu này được tạo tự động từ tiêu đề và mô tả công khai của video trên YouTube. Đây không phải bài nghiên cứu độc lập hay bản đối chiếu tài liệu gốc.</p>
+<div class="actions"><a class="btn secondary" href="../../#bai-viet">← Các bài viết khác</a></div>
+</div></article></main></body></html>'''
 
 
 def update_sitemap(site: Path, vids: list[dict]) -> None:
@@ -165,6 +230,17 @@ def sync(site: Path, feeds_override: dict|None=None) -> tuple[int,int]:
         html=video_page(v,cfg['name'])
         if not page.exists() or page.read_text(encoding='utf-8')!=html:
             page.write_text(html,encoding='utf-8')
+    # Create a short introductory article for videos without a curated essay.
+    # Do not overwrite researched essays already present on the website.
+    for v in unique:
+        if v.get('source') != 'youtube_rss' or v['id'] in CURATED_ARTICLES:
+            continue
+        cfg = db['channels'][v['channel']]
+        page = site/'bai-viet'/('video-'+v['id'])/'index.html'
+        page.parent.mkdir(parents=True, exist_ok=True)
+        html = intro_article_page(v, cfg['name'])
+        if not page.exists() or page.read_text(encoding='utf-8') != html:
+            page.write_text(html, encoding='utf-8')
     update_sitemap(site,unique)
     if missing==2:
         print('CHƯA KẾT NỐI YouTube: hãy nhập Channel ID thật của 2 kênh vào public/data/videos.json.')
