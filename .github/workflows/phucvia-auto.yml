@@ -43,6 +43,7 @@ jobs:
           if [[ -d public/video ]]; then git add -A -- public/video; fi
           if ! git diff --cached --quiet; then
             git commit -m "Tự cập nhật video PHUCVIA từ YouTube"
+            git pull --rebase origin main
             git push origin HEAD:main
           else
             echo "Không có video mới"
