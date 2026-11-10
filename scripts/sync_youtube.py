@@ -11,7 +11,9 @@ from __future__ import annotations
 from datetime import datetime, timezone, timedelta
 from html import escape
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+from time import sleep
 import argparse
 import json
 import re
@@ -29,13 +31,32 @@ CURATED_ARTICLES = {
 }
 SITE_ORIGIN = 'https://phucviamedia.pages.dev'
 UA = 'PHUCVIA-MEDIA-website-sync/1.0'
+RSS_RETRY_DELAYS = (2, 5, 10)  # Seconds between the 4 total attempts.
+RSS_RETRY_HTTP_CODES = {404, 408, 425, 429, 500, 502, 503, 504}
 
 
 def fetch_entries(channel_id: str, expected_key: str | None = None) -> list[dict]:
     feed_url = 'https://www.youtube.com/feeds/videos.xml?channel_id=' + channel_id
     req = Request(feed_url, headers={'User-Agent': UA, 'Accept': 'application/atom+xml,application/xml'})
-    with urlopen(req, timeout=22) as resp:
-        contents = resp.read(1_000_000)
+    # YouTube RSS occasionally returns HTTP 404 to a valid feed and succeeds later.
+    # Retry short-lived HTTP/network failures, but never treat a failed fetch as an
+    # empty successful feed (which could remove previously synchronized videos).
+    for attempt in range(1, len(RSS_RETRY_DELAYS) + 2):
+        try:
+            with urlopen(req, timeout=22) as resp:
+                contents = resp.read(1_000_000)
+            break
+        except HTTPError as exc:
+            if exc.code not in RSS_RETRY_HTTP_CODES or attempt > len(RSS_RETRY_DELAYS):
+                raise
+            reason = f'HTTP {exc.code}'
+        except (URLError, TimeoutError) as exc:
+            if attempt > len(RSS_RETRY_DELAYS):
+                raise
+            reason = str(exc)
+        delay = RSS_RETRY_DELAYS[attempt - 1]
+        print(f'[{expected_key or "channel"}] RSS lỗi ({reason}), lần {attempt}; thử lại sau {delay}s.', flush=True)
+        sleep(delay)
     root = ET.fromstring(contents)
     feed_id = root.findtext(ATOM + 'channelId') or root.findtext(YT + 'channelId')
     # YouTube Atom sometimes reports channelId without the UC prefix.
