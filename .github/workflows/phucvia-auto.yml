@@ -3,8 +3,12 @@ name: PHUCVIA - Đồng bộ YouTube và Cloudflare
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'facebook_post_state.json'
+      - 'scripts/facebook_autopost.py'
+      - '.github/workflows/phucvia-facebook.yml'
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '17 */2 * * *'  # 12 checks/day instead of 96, to remain on GitHub Free
   workflow_dispatch:
 
 permissions:
