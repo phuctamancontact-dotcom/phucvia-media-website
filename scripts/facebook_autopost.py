@@ -56,25 +56,105 @@ def parse_utc(iso_date: str) -> datetime | None:
         return None
 
 
-def make_message(channel: str, video: dict) -> str:
-    title = re.sub(r"\s+", " ", video.get("title", "")).strip()[:230]
-    desc_lines = video.get("description", "").splitlines()
-    desc = ""
-    for line in desc_lines:
-        line = re.sub(r"\s+", " ", line).strip()
-        if line and not line.startswith(("http", "#", "▶", "👉")):
-            desc = line[:240]
-            break
+def build_ai_prompt(channel: str, video: dict) -> str:
+    """Give Gemini a separate, source-grounded Facebook editorial brief per channel."""
+    title = re.sub(r"\s+", " ", (video.get("title") or "")).strip()
+    description = (video.get("description") or "").strip()[:7000]
+    if not title:
+        raise RuntimeError("YouTube video has no title; cannot write a Facebook post.")
     if channel == "khampha":
-        heading = "🔎 PHUCVIA MEDIA – KHÁM PHÁ | VIDEO MỚI"
-        hashtags = "#PHUCVIAMEDIA #KhamPha"
+        voice = (
+            "PHUCVIA MEDIA – KHÁM PHÁ. Giọng phim tài liệu khoa học, lịch sử, "
+            "con người và thiên nhiên: gợi tò mò, khách quan, dễ hiểu. "
+            "Mở bài bằng một câu hỏi hoặc nghịch lý bám sát chủ đề, không dùng "
+            "câu mở đầu rập khuôn. Tập trung vào điều người xem có thể khám phá."
+        )
+        tags = "#PHUCVIAMEDIA #KhamPha"
     else:
-        heading = "🎬 PHUCVIA MEDIA – QUÂN SỰ | HỒ SƠ MỚI"
-        hashtags = "#PHUCVIAMEDIA #QuanSu #LichSuQuanSu"
-    caption = f"{heading}\n\n{title}"
-    if desc and desc != title:
-        caption += f"\n\n{desc}"
-    return caption + f"\n\nMời bạn xem video đầy đủ trên YouTube.\n\n{hashtags}"
+        voice = (
+            "PHUCVIA MEDIA – QUÂN SỰ. Giọng phim tài liệu lịch sử quân sự: "
+            "sắc sảo, nghiêm túc, có bối cảnh và góc nhìn phân tích. "
+            "Mở đầu bằng một câu hỏi lịch sử hay mâu thuẫn đáng tìm hiểu, "
+            "không giật tít khẳng định quá mức, không tôn vinh bạo lực hay cực đoan."
+        )
+        tags = "#PHUCVIAMEDIA #QuanSu #LichSuQuanSu"
+    return f"""Bạn là biên tập viên nội dung Facebook cho kênh {voice}
+
+VIỆC CẦN LÀM:
+Viết MỘT bài đăng Facebook HOÀN CHỈNH riêng cho video mới dưới đây.
+Đây là bài đăng giới thiệu video, không phải bản sao mô tả YouTube.
+Chỉ dùng dữ kiện được cung cấp; không tự bịa con số, ngày tháng, tên người,
+tuyên bố nghiên cứu, nguồn tin hay thông tin chưa được kiểm chứng.
+Nếu tư liệu đầu vào ngắn, dùng câu hỏi mở và mô tả phạm vi tìm hiểu,
+không thêm dữ kiện cụ thể để kéo dài bài.
+
+TIÊU ĐỀ VIDEO:
+{title}
+
+MÔ TẢ VIDEO DO CHÍNH KÊNH CÔNG KHAI:
+{description if description else "(Chưa có mô tả video.)"}
+
+YÊU CẦU BIÊN TẬP:
+- Viết tiếng Việt tự nhiên, nguyên bản, giàu nhịp điệu và gây tò mò ngay 1–2 câu đầu.
+- Khoảng 110–170 từ, 3–5 đoạn ngắn cách nhau bằng dòng trống.
+- Bám sát nội dung RIÊNG của video này; không dùng lời dẫn sáo rỗng,
+  không lặp "Bạn có biết" trong mọi bài và không nhồi từ khóa.
+- Giới thiệu vì sao video đáng xem nhưng không kể hết câu trả lời.
+- Kết bằng lời mời xem video đầy đủ trên YouTube và 1 câu hỏi bình luận
+  liên quan đúng chủ đề, không ép buộc tương tác.
+- Thêm đúng các hashtag sau ở cuối bài: {tags}
+- Không thêm bất kỳ URL nào (Facebook sẽ tự đính kèm link video).
+- Không dùng Markdown, dấu sao, tiêu đề kiểu "Bài viết:", dấu nháy bao toàn bài
+  hoặc thông tin không có trong nguồn.
+- Chỉ xuất ra nội dung bài đăng sẵn sàng đăng, không nhận xét hay giải thích.
+"""
+
+
+def write_facebook_post_with_gemini(channel: str, video: dict, api_key: str) -> str:
+    """No API key or AI failure means no Facebook post. Never silently fall back to boilerplate."""
+    if not api_key:
+        raise RuntimeError("Missing GEMINI_API_KEY secret; refusing to publish a template post.")
+    model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+    allowed = {"gemini-2.5-flash", "gemini-2.5-flash-lite"}
+    if model not in allowed:
+        raise RuntimeError("GEMINI_MODEL must be gemini-2.5-flash or gemini-2.5-flash-lite.")
+    payload = {
+        "contents": [{"role": "user", "parts": [{"text": build_ai_prompt(channel, video)}]}],
+        "generationConfig": {
+            "temperature": 0.65,
+            "maxOutputTokens": 1800,
+            "thinkingConfig": {"thinkingBudget": 0},
+        },
+    }
+    req = Request(
+        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urlopen(req, timeout=65) as response:
+            result = json.loads(response.read().decode("utf-8"))
+    except HTTPError as exc:
+        if exc.code == 429:
+            raise RuntimeError("Gemini free-tier rate limit (429); no Facebook post was made.") from exc
+        raise RuntimeError(f"Gemini API HTTP {exc.code}; no Facebook post was made.") from exc
+    except (URLError, TimeoutError) as exc:
+        raise RuntimeError("Gemini API was unreachable; no Facebook post was made.") from exc
+    candidates = result.get("candidates") or []
+    parts = (candidates[0].get("content") or {}).get("parts", []) if candidates else []
+    message = "\n".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
+    message = message.strip(chr(96) + '"“”\n ').replace("**", "")
+    message = re.sub(r"(?m)^\s*Bài đăng Facebook\s*:\s*", "", message, count=1, flags=re.I).strip()
+    if len(message) < 280 or len(message) > 2500:
+        raise RuntimeError("Gemini returned empty/too short/too long content; post withheld.")
+    if re.search(r"https?://|www\.", message, flags=re.I):
+        raise RuntimeError("Gemini unexpectedly included a URL; post withheld for review.")
+    required = ("#PHUCVIAMEDIA", "#KhamPha") if channel == "khampha" else (
+        "#PHUCVIAMEDIA", "#QuanSu", "#LichSuQuanSu")
+    if not all(tag.lower() in message.lower() for tag in required):
+        raise RuntimeError("Gemini omitted channel hashtags; post withheld for review.")
+    return message
 
 
 def publish_to_facebook(page_id: str, token: str, video: dict, message: str) -> str:
@@ -103,13 +183,19 @@ def publish_to_facebook(page_id: str, token: str, video: dict, message: str) -> 
     return fb_id
 
 
-def run_channel(channel: str, state: dict, mode: str, now: datetime, page_id: str, token: str) -> bool:
+def run_channel(channel: str, state: dict, mode: str, now: datetime, page_id: str, token: str, gemini_key: str) -> bool:
     cfg = read_json(CHANNEL_CONFIG, {})
     info = cfg.get("channels", {}).get(channel, {})
     channel_id = info.get("channelId", "")
     if not re.fullmatch(r"UC[A-Za-z0-9_-]{22}", channel_id):
         raise RuntimeError(f"Invalid YouTube channel ID for {channel}.")
     entries = fetch_entries(channel_id, expected_key=channel)
+    if mode == "preview":
+        if not entries:
+            raise RuntimeError(f"No public video available for AI preview on {channel}.")
+        message = write_facebook_post_with_gemini(channel, entries[0], gemini_key)
+        print(f"\n===== FACEBOOK AI PREVIEW: {channel} =====\n{message}\n===== END PREVIEW =====\n")
+        return False
     c_state = state.setdefault("channels", {}).setdefault(channel, {"initialized": False, "videos": {}})
     old = c_state.setdefault("videos", {})
 
@@ -137,7 +223,7 @@ def run_channel(channel: str, state: dict, mode: str, now: datetime, page_id: st
             old[video_id] = {"status": "ignored_old", "published": pub_time.isoformat()}
             changed = True
             continue
-        message = make_message(channel, item)
+        message = write_facebook_post_with_gemini(channel, item, gemini_key)
         if mode == "dry_run":
             print(f"[{channel}] DRY RUN candidate: {video_id}; title: {item['title']}")
             continue
@@ -157,7 +243,7 @@ def run_channel(channel: str, state: dict, mode: str, now: datetime, page_id: st
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=["bootstrap", "dry_run", "publish"], default="publish")
+    parser.add_argument("--mode", choices=["bootstrap", "dry_run", "preview", "publish"], default="publish")
     parser.add_argument("--channel", choices=["khampha", "quansu", "both", "auto"], default="auto")
     args = parser.parse_args()
     if args.channel == "auto":
@@ -172,9 +258,10 @@ def main() -> int:
     now = datetime.now(timezone.utc)
     page_id = os.getenv("FACEBOOK_PAGE_ID", "")
     token = os.getenv("FACEBOOK_PAGE_ACCESS_TOKEN", "")
+    gemini_key = os.getenv("GEMINI_API_KEY", "")
     changed = False
     for channel in selected:
-        changed = run_channel(channel, state, args.mode, now, page_id, token) or changed
+        changed = run_channel(channel, state, args.mode, now, page_id, token, gemini_key) or changed
     if changed and args.mode != "dry_run":
         save_state(state)
     return 0
