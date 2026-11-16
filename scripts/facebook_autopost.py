@@ -30,7 +30,7 @@ GRAPH_VERSION = "v27.0"
 SCHEDULE_CHANNELS = {
     "45,0 19 * * 1,3,5,6,0": "khampha",
     "45 19 * * 1,3,5,6,0": "khampha",
-    "0,15,30 20 * * 1,3,5,6,0": "khampha",
+    "0,15 20 * * 1,3,5,6,0": "khampha",
     "0,15,30 12 * * 6,0": "khampha",
     "0 13 * * 6,0": "khampha",
     "0,15,30 21 * * 2,4,6,0": "quansu",
