@@ -20,13 +20,14 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'bootstrap=chi ghi nhan video cu; dry_run=kiem tra; publish=dang FB'
+        description: 'bootstrap=luu video cu; preview=Gemini viet bai, khong dang; publish=dang FB'
         type: choice
         required: true
         default: bootstrap
         options:
           - bootstrap
           - dry_run
+          - preview
           - publish
       channel:
         description: 'Kenh muon xu ly'
@@ -66,6 +67,8 @@ jobs:
         env:
           FACEBOOK_PAGE_ID: ${{ secrets.FACEBOOK_PAGE_ID }}
           FACEBOOK_PAGE_ACCESS_TOKEN: ${{ secrets.FACEBOOK_PAGE_ACCESS_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-2.5-flash' }}
           GITHUB_EVENT_SCHEDULE: ${{ github.event.schedule }}
           RUN_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'publish' }}
           RUN_CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel || 'auto' }}
@@ -74,6 +77,7 @@ jobs:
           python scripts/facebook_autopost.py --mode "$RUN_MODE" --channel "$RUN_CHANNEL"
 
       - name: Ghi lich su video da dang de chong dang trung
+        if: always()
         shell: bash
         run: |
           git config user.name "github-actions[bot]"
