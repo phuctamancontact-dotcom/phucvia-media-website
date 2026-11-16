@@ -7,7 +7,7 @@ Gói này sử dụng lại thiết kế website V2 có 2 kênh, 5 bài viết h
 ## Những việc gói này làm được
 
 - Quản lý kênh **PHUCVIA MEDIA – KHÁM PHÁ** và **PHUCVIA MEDIA – QUÂN SỰ** riêng biệt.
-- Sau khi nhập Channel ID chính xác, **mỗi 6 giờ** GitHub Actions kiểm tra nguồn cấp video công khai của YouTube; cập nhật 15 video mới nhất mỗi kênh vào thư viện.
+- Sau khi nhập Channel ID chính xác, **mỗi 2 giờ** GitHub Actions kiểm tra nguồn cấp video công khai của YouTube; cập nhật 15 video mới nhất mỗi kênh vào thư viện.
 - Tạo trang giới thiệu/video nhúng riêng và cập nhật sitemap; đoạn giới thiệu lấy từ **mô tả YouTube của bạn**, không tự sáng tác dữ kiện.
 - Khi có thay đổi trên GitHub, triển khai website lên dự án Cloudflare Pages `phucviamedia` bằng Wrangler.
 - Không lấy video riêng tư từ YouTube; nếu xóa/chuyển riêng tư một video, danh sách RSS có thể cập nhật chậm. YouTube có thể chặn nhúng trên một số video.
@@ -50,7 +50,7 @@ Mở file `public/data/videos.json` (có thể sửa trên GitHub), thay `channe
 ## 4. Sau khi hoàn tất
 
 - Bạn công khai một video YouTube ở một trong hai kênh.
-- Tối đa khoảng 6 giờ cộng với độ trễ YouTube RSS và thời gian GitHub Actions, website cập nhật danh sách video và trang nhúng tương ứng; có thể chạy thủ công ngay trong tab Actions.
+- Website chờ ít nhất 6 giờ kể từ khi phát hiện video công khai; sau đó cập nhật trong lần kiểm tra mỗi 2 giờ kế tiếp, cộng độ trễ YouTube RSS/GitHub Actions. Khi đó website cập nhật danh sách video và trang nhúng tương ứng; có thể chạy thủ công ngay trong tab Actions.
 - GitHub tự triển khai lên Cloudflare nếu 2 secrets còn hiệu lực.
 - Các bài phân tích dài vẫn cần biên tập. Khi có bài nghiên cứu mới, đưa file vào `public/bai-viet/...` và thêm thẻ bài tương ứng vào `public/index.html`; GitHub Actions sẽ tự xuất bản sau mỗi lần cập nhật repo.
 
@@ -59,7 +59,7 @@ Nếu cần bổ sung video thủ công: `python scripts/add_video_manually.py k
 ## Bố cục dự án
 
 ```
-.github/workflows/phucvia-auto.yml   # tự kiểm tra và tự triển khai 6 giờ/lần
+.github/workflows/phucvia-auto.yml   # tự kiểm tra 2 giờ/lần, xuất bản sau thời gian chờ
 scripts/sync_youtube.py              # đọc RSS của hai kênh
 scripts/check_site.py                # kiểm tra mã nguồn trước khi triển khai
 scripts/add_video_manually.py        # thêm video cụ thể khi cần
