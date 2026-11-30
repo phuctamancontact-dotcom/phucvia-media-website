@@ -13,3 +13,6 @@
 @media(max-width:760px){.navlinks a:not(.navcta){display:none}.channels,.videogrid,.socials{grid-template-columns:1fr}.heroimg img{height:210px}.section{padding:40px 0}}
 @media(max-width:520px){.container{width:calc(100% - 26px)}.nav{min-height:64px}.brand{font-size:15px}.brand img{height:38px;width:38px}.navcta{padding:8px 10px;font-size:12px}.cards{grid-template-columns:1fr}.hero h1{font-size:34px}.heroimg img{height:165px}.stat{padding:13px}.channel{padding:21px}.channel h3{font-size:20px}.articleWrap{padding:0 17px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition:none}}
+
+/* cap-nhat-30-11 */
+.navlinks .navcta+.navcta{margin-left:-8px}@media(max-width:980px){#cach-lam .hero-stats{grid-template-columns:1fr!important}}
