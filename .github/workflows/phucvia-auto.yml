@@ -8,7 +8,7 @@ on:
       - 'scripts/facebook_autopost.py'
       - '.github/workflows/phucvia-facebook.yml'
   schedule:
-    - cron: '17 */2 * * *'  # 12 checks/day instead of 96, to remain on GitHub Free
+    - cron: '17 * * * *'  # 30/11: kho công khai chạy miễn phí không giới hạn -> kiểm tra mỗi giờ
   workflow_dispatch:
 
 permissions:
