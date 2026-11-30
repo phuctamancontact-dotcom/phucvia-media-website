@@ -24,7 +24,7 @@ ATOM = '{http://www.w3.org/2005/Atom}'
 YT = '{http://www.youtube.com/xml/schemas/2015}'
 MEDIA = '{http://search.yahoo.com/mrss/}'
 CHANNELS = ('khampha', 'quansu')
-WEB_DELAY_HOURS = 6
+WEB_DELAY_HOURS = 1  # 30/11: RSS chỉ có video đã công khai, chờ 1 giờ là đủ
 CURATED_ARTICLES = {
     '97FRYQcBO0g': 'truoc-iphone-palm-handspring-lich-su-smartphone',
     '3AffzPdZisI': 'nikola-tesla-dong-dien-xoay-chieu-va-huyen-thoai',
