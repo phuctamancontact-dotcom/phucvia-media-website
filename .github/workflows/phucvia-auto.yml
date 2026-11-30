@@ -33,6 +33,7 @@ jobs:
           python-version: '3.12'
 
       - name: Kiểm tra video YouTube công khai
+        continue-on-error: true  # RSS lỗi vẫn triển khai web
         run: python scripts/sync_youtube.py
 
       - name: Kiểm tra website trước khi xuất bản

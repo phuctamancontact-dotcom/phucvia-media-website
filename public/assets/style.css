@@ -16,3 +16,6 @@
 
 /* cap-nhat-30-11 */
 .navlinks .navcta+.navcta{margin-left:-8px}@media(max-width:980px){#cach-lam .hero-stats{grid-template-columns:1fr!important}}
+
+/* thumb-30-11 */
+.thumb{position:relative;display:block;margin-top:12px;border-radius:12px;overflow:hidden;aspect-ratio:16/9;background:#0c111a}.thumb img{width:100%;height:100%;object-fit:cover;transition:transform .3s}.thumb:after{content:'▶';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:64px;height:44px;border-radius:12px;background:rgba(228,49,77,.92);color:#fff;font-size:20px;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.45)}.thumb:hover img{transform:scale(1.04)}.plhead{margin:16px 0 0;font-size:14px;letter-spacing:.06em;text-transform:uppercase;color:var(--gold)}#playlist-khampha .embed,#playlist-quansu .embed{margin-top:10px}
